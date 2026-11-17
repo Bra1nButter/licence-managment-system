@@ -1,183 +1,204 @@
-# Информационное обеспечение и схема базы данных (п. 3.3 ТЗ)
+# 🗄️ Информационное обеспечение и схема БД (п. 3.3 методических указаний)
 
-В соответствии с требованиями методических указаний (п. 3.3), сущности информационной системы разделены на **материальные** и **информационные**, а также классифицированы по видам информации: **справочная**, **условно-постоянная** и **оперативная**.
-
----
-
-## 1. Классификация сущностей
-
-### 1.1. Материальные сущности
-Отражают физические объекты и персонал предприятия:
-1. **Сотрудник (`Employee`)** — штатный работник предприятия, за которым закрепляются рабочие станции и именные лицензии.
-2. **Рабочая станция / Сервер (`Workstation`)** — физическая или виртуальная вычислительная единица, на которую устанавливается ПО.
-
-### 1.2. Информационные сущности
-
-#### А) Справочная информация (редко изменяемые классификаторы)
-1. **Подразделение (`Department`)** — отделы и департаменты предприятия.
-2. **Вендор / Правообладатель (`Vendor`)** — разработчик или поставщик ПО.
-3. **Категория ПО (`SoftwareCategory`)** — функциональный класс ПО (ОС, СУБД, САПР, Офисное ПО, СЗИ и др.).
-4. **Тип лицензирования (`LicenseType`)** — схема лицензирования (Perpetual/Бессрочная, Subscription/Подписка, Concurrent/Плавающая, OEM, OpenSource).
-
-#### Б) Условно-постоянная информация (каталоги и нормативно-договорная база)
-1. **Программный продукт (`SoftwareProduct`)** — карточка конкретного ПО и версии в каталоге предприятия.
-2. **Договор поставки (`Contract`)** — юридический и финансовый документ закупки или продления прав на ПО.
-
-#### В) Оперативная информация (динамически изменяемые учетные записи)
-1. **Лицензия (`License`)** — конкретный экземпляр/пул прав на использование ПО с ключом, квотой, сроками и текущим этапом ЖЦ.
-2. **Установка ПО (`Installation`)** — факт инсталляции ПО на конкретную рабочую станцию с привязкой к лицензии (или без нее — при обнаружении нелицензионной копии).
-3. **Заявка на ПО (`SoftwareRequest`)** — запрос сотрудника на выделение лицензии или закупку.
-4. **Журнал событий ЖЦ (`LifecycleLog`)** — хронологическая запись о смене этапа жизненного цикла лицензии или статуса актива.
+> [!IMPORTANT]
+> В соответствии с п. 3.3 методических указаний все сущности базы данных АИС «SoftCycle» разделены на **материальные** и **информационные**, а информационные сущности классифицированы на **справочную**, **условно-постоянную** и **оперативную** информацию.
 
 ---
 
-## 2. Спецификация таблиц и полей БД
+## 1. Схема классификации сущностей (Mermaid)
 
-### 2.1. Модуль `apps.core`
+```mermaid
+flowchart LR
+    Root["Информационное обеспечение<br/>АИС «SoftCycle»"]
 
-#### Таблица `core_department` (Подразделения)
-| Поле | Тип данных | Ограничения | Описание |
-|------|------------|-------------|----------|
-| `id` | BigAutoField | PK | Первичный ключ |
-| `code` | CharField(20) | UNIQUE, NOT NULL | Код подразделения (напр., `IT-01`) |
-| `name` | CharField(150) | NOT NULL | Наименование подразделения |
-| `manager_name` | CharField(150) | BLANK | ФИО руководителя подразделения |
+    Root --> Mat["Материальные сущности<br/>(Объекты и персонал)"]
+    Root --> Inf["Информационные сущности<br/>(Документы, справочники, регистры)"]
 
-#### Таблица `core_employee` (Сотрудники)
-| Поле | Тип данных | Ограничения | Описание |
-|------|------------|-------------|----------|
-| `id` | BigAutoField | PK | Первичный ключ |
-| `user` | OneToOne(User) | NULL, BLANK | Связь с учетной записью Django |
-| `personnel_number` | CharField(30) | UNIQUE, NOT NULL | Табельный номер |
-| `full_name` | CharField(200) | NOT NULL | ФИО сотрудника |
-| `email` | EmailField | NOT NULL | Корпоративный email |
-| `position` | CharField(150) | NOT NULL | Должность |
-| `department` | ForeignKey(`Department`) | ON_DELETE=PROTECT | Подразделение |
-| `role` | CharField(30) | CHOICES, DEFAULT=`EMPLOYEE` | Роль: `ADMIN`, `IT_ASSET_MANAGER`, `FINANCE_MANAGER`, `EMPLOYEE` |
-| `status` | CharField(20) | CHOICES, DEFAULT=`ACTIVE` | Статус: `ACTIVE` (Работает), `DISMISSED` (Уволен) |
-| `hired_at` | DateField | NULL, BLANK | Дата приема |
-| `dismissed_at` | DateField | NULL, BLANK | Дата увольнения (важно для рехарвестинга лицензий) |
+    Mat --> M1["👤 Employee<br/>(Сотрудник)"]
+    Mat --> M2["🖥️ Workstation<br/>(Рабочая станция / Сервер)"]
 
-#### Таблица `core_lifecyclelog` (Журнал событий ЖЦ)
-| Поле | Тип данных | Ограничения | Описание |
-|------|------------|-------------|----------|
-| `id` | BigAutoField | PK | Первичный ключ |
-| `entity_type` | CharField(50) | NOT NULL | Тип объекта (`License`, `Installation`, `Workstation`) |
-| `entity_id` | PositiveBigIntegerField | NOT NULL, INDEX | ID объекта |
-| `entity_repr` | CharField(255) | NOT NULL | Строковое представление объекта |
-| `previous_state` | CharField(50) | BLANK | Предыдущее состояние / этап ЖЦ |
-| `new_state` | CharField(50) | NOT NULL | Новое состояние / этап ЖЦ |
-| `actor` | ForeignKey(`Employee`) | NULL, ON_DELETE=SET_NULL | Кем выполнено действие |
-| `comment` | TextField | BLANK | Причина перехода / комментарий |
-| `created_at` | DateTimeField | AUTO_NOW_ADD, INDEX | Дата и время события |
+    Inf --> Ref["Справочная информация"]
+    Inf --> Const["Условно-постоянная информация"]
+    Inf --> Oper["Оперативная информация"]
+
+    Ref --> R1["🏢 Department (Подразделения)"]
+    Ref --> R2["🏭 Vendor (Вендоры ПО)"]
+    Ref --> R3["📂 SoftwareCategory (Категории ПО)"]
+    Ref --> R4["🏷️ LicenseType (Типы лицензий)"]
+
+    Const --> C1["📦 SoftwareProduct (Каталог ПО)"]
+    Const --> C2["📄 Contract (Договоры поставки)"]
+
+    Oper --> O1["🔑 License (Лицензии и этап ЖЦ)"]
+    Oper --> O2["💿 Installation (Инсталляции ПО)"]
+    Oper --> O3["📝 SoftwareRequest (Заявки на ПО)"]
+    Oper --> O4["📜 LifecycleLog (Журнал аудита ЖЦ)"]
+```
 
 ---
 
-### 2.2. Модуль `apps.catalog`
+## 2. Физическая ER-диаграмма базы данных PostgreSQL (Mermaid `erDiagram`)
 
-#### Таблица `catalog_vendor` (Вендоры)
-| Поле | Тип данных | Ограничения | Описание |
-|------|------------|-------------|----------|
-| `id` | BigAutoField | PK | Первичный ключ |
-| `name` | CharField(150) | UNIQUE, NOT NULL | Наименование правообладателя |
-| `country` | CharField(100) | NOT NULL | Страна юрисдикции |
-| `website` | URLField | BLANK | Официальный сайт |
-| `support_email` | EmailField | BLANK | Контакт технической/лицензионной поддержки |
+```mermaid
+erDiagram
+    DEPARTMENT ||--o{ EMPLOYEE : "включает"
+    DEPARTMENT ||--o{ WORKSTATION : "эксплуатирует"
+    EMPLOYEE ||--o{ WORKSTATION : "ответственный"
+    EMPLOYEE ||--o{ LICENSE : "курирует"
+    EMPLOYEE ||--o{ SOFTWARE_REQUEST : "подает"
+    EMPLOYEE ||--o{ LIFECYCLE_LOG : "выполняет"
 
-#### Таблица `catalog_softwarecategory` (Категории ПО)
-| Поле | Тип данных | Ограничения | Описание |
-|------|------------|-------------|----------|
-| `id` | BigAutoField | PK | Первичный ключ |
-| `code` | CharField(30) | UNIQUE, NOT NULL | Код категории (`OS`, `DBMS`, `CAD`, `OFFICE`, `SEC`) |
-| `name` | CharField(150) | NOT NULL | Наименование категории |
+    VENDOR ||--o{ SOFTWARE_PRODUCT : "разрабатывает"
+    SOFTWARE_CATEGORY ||--o{ SOFTWARE_PRODUCT : "классифицирует"
+    LICENSE_TYPE ||--o{ LICENSE : "определяет_схему"
+    CONTRACT ||--o{ LICENSE : "основание_поставки"
 
-#### Таблица `catalog_licensetype` (Типы лицензирования)
-| Поле | Тип данных | Ограничения | Описание |
-|------|------------|-------------|----------|
-| `id` | BigAutoField | PK | Первичный ключ |
-| `code` | CharField(30) | UNIQUE, NOT NULL | Код (`PERPETUAL`, `SUBSCRIPTION`, `OEM`, `CONCURRENT`, `FREE`) |
-| `name` | CharField(150) | NOT NULL | Наименование типа |
-| `is_expirable` | BooleanField | DEFAULT=True | Имеет ли ограниченный срок действия |
+    SOFTWARE_PRODUCT ||--o{ LICENSE : "лицензируется"
+    SOFTWARE_PRODUCT ||--o{ INSTALLATION : "установлен"
+    SOFTWARE_PRODUCT ||--o{ SOFTWARE_REQUEST : "запрашивается"
 
-#### Таблица `catalog_softwareproduct` (Программные продукты)
-| Поле | Тип данных | Ограничения | Описание |
-|------|------------|-------------|----------|
-| `id` | BigAutoField | PK | Первичный ключ |
-| `name` | CharField(200) | NOT NULL | Название ПО (напр., `МойОфис Стандартный`) |
-| `version` | CharField(50) | NOT NULL | Версия / редакция |
-| `vendor` | ForeignKey(`Vendor`) | ON_DELETE=PROTECT | Вендор |
-| `category` | ForeignKey(`SoftwareCategory`) | ON_DELETE=PROTECT | Категория ПО |
-| `is_domestic_registry` | BooleanField | DEFAULT=False | Включено в Реестр российского ПО Минцифры |
-| `registry_number` | CharField(50) | BLANK | Реестровый номер (при наличии) |
-| `criticality` | CharField(20) | CHOICES | Критичность: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` |
+    WORKSTATION ||--o{ INSTALLATION : "содержит"
+    WORKSTATION ||--o{ SOFTWARE_REQUEST : "целевой_ПК"
+    LICENSE ||--o{ INSTALLATION : "обеспечивает_квоту"
+    LICENSE ||--o{ SOFTWARE_REQUEST : "выделена_по_заявке"
 
-#### Таблица `catalog_workstation` (Рабочие станции и серверы)
-| Поле | Тип данных | Ограничения | Описание |
-|------|------------|-------------|----------|
-| `id` | BigAutoField | PK | Первичный ключ |
-| `inventory_number` | CharField(50) | UNIQUE, NOT NULL | Инвентарный номер бухгалтерии |
-| `hostname` | CharField(100) | UNIQUE, NOT NULL | Сетевое имя (Hostname) |
-| `ip_address` | GenericIPAddressField | NULL, BLANK | IP-адрес |
-| `device_type` | CharField(20) | CHOICES | Тип: `PC`, `LAPTOP`, `SERVER`, `VM` |
-| `os_name` | CharField(100) | NOT NULL | Установленная ОС |
-| `department` | ForeignKey(`Department`) | ON_DELETE=PROTECT | Подразделение |
-| `employee` | ForeignKey(`Employee`) | NULL, BLANK, SET_NULL | Ответственный пользователь |
-| `status` | CharField(20) | CHOICES, DEFAULT=`ACTIVE` | Статус: `ACTIVE` (В работе), `REPAIR` (В ремонте), `DECOMMISSIONED` (Списан) |
-| `last_seen_at` | DateTimeField | NULL, BLANK | Время последнего отчета агента инвентаризации |
+    DEPARTMENT {
+        bigint id PK
+        varchar code UK "Код отдела"
+        varchar name "Наименование"
+        varchar manager_name "Руководитель"
+    }
+
+    EMPLOYEE {
+        bigint id PK
+        varchar personnel_number UK "Табельный номер"
+        varchar full_name "ФИО"
+        varchar email "Email"
+        varchar position "Должность"
+        bigint department_id FK
+        varchar role "ADMIN | IT_ASSET_MANAGER | FINANCE_MANAGER | EMPLOYEE"
+        varchar status "ACTIVE | DISMISSED"
+    }
+
+    WORKSTATION {
+        bigint id PK
+        varchar inventory_number UK "Инвентарный номер"
+        varchar hostname UK "Сетевое имя"
+        inet ip_address "IP-адрес"
+        varchar device_type "PC | LAPTOP | SERVER | VM"
+        varchar os_name "ОС"
+        bigint department_id FK
+        bigint employee_id FK
+        varchar status "ACTIVE | REPAIR | DECOMMISSIONED"
+        datetime last_seen_at "Отклик агента"
+    }
+
+    VENDOR {
+        bigint id PK
+        varchar name UK "Правообладатель"
+        varchar country "Страна"
+        varchar website "Сайт"
+    }
+
+    SOFTWARE_CATEGORY {
+        bigint id PK
+        varchar code UK "Код"
+        varchar name "Категория"
+    }
+
+    LICENSE_TYPE {
+        bigint id PK
+        varchar code UK "Код"
+        varchar name "Тип лицензии"
+        boolean is_expirable "Срочная"
+    }
+
+    SOFTWARE_PRODUCT {
+        bigint id PK
+        varchar name "Название ПО"
+        varchar version "Версия"
+        bigint vendor_id FK
+        bigint category_id FK
+        boolean is_domestic_registry "Реестр Минцифры РФ"
+        varchar registry_number "Номер в реестре"
+        varchar criticality "LOW | MEDIUM | HIGH | CRITICAL"
+    }
+
+    CONTRACT {
+        bigint id PK
+        varchar contract_number UK "Номер договора"
+        date signed_date "Дата подписания"
+        varchar supplier_name "Поставщик"
+        numeric total_amount "Сумма, руб."
+        date valid_until "Действует до"
+    }
+
+    LICENSE {
+        bigint id PK
+        bigint software_product_id FK
+        bigint license_type_id FK
+        bigint contract_id FK
+        varchar license_key "Лицензионный ключ"
+        int total_seats "Квота мест"
+        numeric unit_cost "Стоимость закупки"
+        numeric annual_renewal_cost "Стоимость продления"
+        date start_date "Дата начала"
+        date expiration_date "Дата окончания"
+        varchar lifecycle_stage "PLANNED..RETIRED"
+        bigint responsible_id FK
+    }
+
+    INSTALLATION {
+        bigint id PK
+        bigint workstation_id FK
+        bigint software_product_id FK
+        bigint license_id FK "NULL = Нарушение Compliance"
+        date installed_at "Дата установки"
+        date uninstalled_at "Дата удаления"
+        boolean is_active "Активна"
+        boolean discovered_by_agent "Найдена агентом"
+    }
+
+    SOFTWARE_REQUEST {
+        bigint id PK
+        bigint requester_id FK
+        bigint workstation_id FK
+        bigint software_product_id FK
+        varchar request_type "NEW_INSTALL | RENEWAL"
+        text justification "Обоснование"
+        varchar status "NEW | APPROVED | FULFILLED | REJECTED"
+        bigint allocated_license_id FK
+        datetime created_at "Дата подачи"
+    }
+
+    LIFECYCLE_LOG {
+        bigint id PK
+        varchar entity_type "License | Installation"
+        bigint entity_id "ID объекта"
+        varchar entity_repr "Описание объекта"
+        varchar previous_state "Старый этап"
+        varchar new_state "Новый этап"
+        bigint actor_id FK
+        text comment "Причина перехода"
+        datetime created_at "Время события"
+    }
+```
 
 ---
 
-### 2.3. Модуль `apps.licenses`
+## 3. Сводная таблица характеристик сущностей (для вставки в п. 3.3 КР)
 
-#### Таблица `licenses_contract` (Договоры поставки)
-| Поле | Тип данных | Ограничения | Описание |
-|------|------------|-------------|----------|
-| `id` | BigAutoField | PK | Первичный ключ |
-| `contract_number` | CharField(100) | UNIQUE, NOT NULL | Номер договора / сублицензионного соглашения |
-| `signed_date` | DateField | NOT NULL | Дата заключения |
-| `supplier_name` | CharField(200) | NOT NULL | Наименование поставщика / дистрибьютора |
-| `total_amount` | DecimalField(12,2) | NOT NULL | Общая сумма договора, руб. |
-| `valid_until` | DateField | NULL, BLANK | Срок действия договора |
-
-#### Таблица `licenses_license` (Лицензии ПО)
-| Поле | Тип данных | Ограничения | Описание |
-|------|------------|-------------|----------|
-| `id` | BigAutoField | PK | Первичный ключ |
-| `software_product` | ForeignKey(`SoftwareProduct`) | ON_DELETE=PROTECT | Программный продукт |
-| `license_type` | ForeignKey(`LicenseType`) | ON_DELETE=PROTECT | Тип лицензии |
-| `contract` | ForeignKey(`Contract`) | NULL, BLANK, SET_NULL | Договор поставки |
-| `license_key` | CharField(255) | NOT NULL, INDEX | Лицензионный ключ / серийный номер / ID подписки |
-| `total_seats` | PositiveIntegerField | DEFAULT=1 | Общая квота (количество рабочих мест / ядер) |
-| `unit_cost` | DecimalField(12,2) | DEFAULT=0.00 | Стоимость пакета лицензий, руб. |
-| `annual_renewal_cost`| DecimalField(12,2) | DEFAULT=0.00 | Стоимость годового продления / техподдержки, руб. |
-| `start_date` | DateField | NOT NULL | Дата начала действия |
-| `expiration_date` | DateField | NULL, BLANK, INDEX | Дата окончания действия (`NULL` для бессрочных) |
-| `lifecycle_stage` | CharField(20) | CHOICES, DEFAULT=`PLANNED` | Этап ЖЦ: `PLANNED`, `PURCHASED`, `RESERVE`, `ACTIVE`, `EXPIRING`, `EXPIRED`, `RETIRED` |
-| `responsible` | ForeignKey(`Employee`) | NULL, BLANK, SET_NULL | Ответственный ИТ-специалист |
-| `notes` | TextField | BLANK | Примечания |
-
-#### Таблица `licenses_installation` (Инсталляции ПО на ПК)
-| Поле | Тип данных | Ограничения | Описание |
-|------|------------|-------------|----------|
-| `id` | BigAutoField | PK | Первичный ключ |
-| `workstation` | ForeignKey(`Workstation`) | ON_DELETE=CASCADE | Рабочая станция |
-| `software_product` | ForeignKey(`SoftwareProduct`) | ON_DELETE=PROTECT | Установленный программный продукт |
-| `license` | ForeignKey(`License`) | NULL, BLANK, SET_NULL | Привязанная лицензия (`NULL` = нелицензионная установка!) |
-| `installed_at` | DateField | NOT NULL | Дата установки |
-| `uninstalled_at` | DateField | NULL, BLANK | Дата удаления |
-| `is_active` | BooleanField | DEFAULT=True | Активна ли установка в данный момент |
-| `discovered_by_agent`| BooleanField | DEFAULT=False | Обнаружена автоматически агентом инвентаризации |
-
-#### Таблица `licenses_softwarerequest` (Заявки на ПО)
-| Поле | Тип данных | Ограничения | Описание |
-|------|------------|-------------|----------|
-| `id` | BigAutoField | PK | Первичный ключ |
-| `requester` | ForeignKey(`Employee`) | ON_DELETE=CASCADE | Заявитель |
-| `workstation` | ForeignKey(`Workstation`) | NULL, BLANK, SET_NULL | Целевая рабочая станция |
-| `software_product` | ForeignKey(`SoftwareProduct`) | ON_DELETE=PROTECT | Запрашиваемое ПО |
-| `request_type` | CharField(20) | CHOICES | Тип: `NEW_INSTALL` (Новая установка), `RENEWAL` (Продление) |
-| `justification` | TextField | NOT NULL | Производственное обоснование |
-| `status` | CharField(20) | CHOICES, DEFAULT=`NEW` | Статус: `NEW`, `APPROVED`, `FULFILLED`, `REJECTED` |
-| `allocated_license` | ForeignKey(`License`) | NULL, BLANK, SET_NULL | Выданная по заявке лицензия |
-| `reviewed_by` | ForeignKey(`Employee`) | NULL, BLANK, SET_NULL | Кем рассмотрена |
-| `created_at` | DateTimeField | AUTO_NOW_ADD | Дата создания заявки |
+| Вид сущности | Категория информации | Таблица БД | Назначение и ключевые атрибуты |
+|---|---|---|---|
+| **Материальная** | Условно-постоянная | `core_employee` | Сотрудники предприятия (`personnel_number`, `full_name`, `department`, `role`, `status`) |
+| **Материальная** | Условно-постоянная | `catalog_workstation` | Парк ПК и серверов (`inventory_number`, `hostname`, `ip_address`, `os_name`, `status`) |
+| **Информационная** | Справочная | `core_department` | Подразделения организации (`code`, `name`, `manager_name`) |
+| **Информационная** | Справочная | `catalog_vendor` | Правообладатели ПО (`name`, `country`, `website`) |
+| **Информационная** | Справочная | `catalog_softwarecategory` | Классификатор категорий ПО (`code`, `name`) |
+| **Информационная** | Справочная | `catalog_licensetype` | Модели лицензирования (`code`, `name`, `is_expirable`) |
+| **Информационная** | Условно-постоянная | `catalog_softwareproduct` | Номенклатура ПО (`name`, `version`, `vendor`, `is_domestic_registry`, `registry_number`) |
+| **Информационная** | Условно-постоянная | `licenses_contract` | Договоры поставки лицензий (`contract_number`, `signed_date`, `supplier_name`, `total_amount`) |
+| **Информационная** | Оперативная | `licenses_license` | Пулы лицензий и этапы их ЖЦ (`license_key`, `total_seats`, `expiration_date`, `lifecycle_stage`) |
+| **Информационная** | Оперативная | `licenses_installation` | Фактические установки ПО на ПК (`workstation`, `software_product`, `license`, `is_active`) |
+| **Информационная** | Оперативная | `licenses_softwarerequest` | Заявки сотрудников на ПО (`requester`, `software_product`, `request_type`, `status`) |
+| **Информационная** | Оперативная | `core_lifecyclelog` | Неизменяемый журнал аудита ЖЦ (`entity_type`, `previous_state`, `new_state`, `created_at`) |

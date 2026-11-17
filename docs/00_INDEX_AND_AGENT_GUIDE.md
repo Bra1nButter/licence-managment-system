@@ -1,29 +1,62 @@
-# Руководство для ИИ-агентов разработчиков (AI Agent Master Guide)
+# 🧭 Навигатор проекта и статус разработки АИС «SoftCycle»
 
-## 1. О проекте
-- **Полное наименование темы:** Системный инжиниринг информационной системы учета лицензий и жизненного цикла программного обеспечения предприятия.
-- **Условное наименование ИС:** АИС «SoftCycle».
-- **Назначение:** Автоматизация процессов инвентаризации ПО, контроля лицензионных квот (Compliance), отслеживания этапов жизненного цикла ПО (от заявки и закупки до вывода из эксплуатации) и прогнозирования бюджета на продление лицензий.
-- **Технологический стек:** Python 3.12, Django 5.1, PostgreSQL 16, Bootstrap 5, Chart.js, OpenPyXL, ReportLab, Docker & Docker Compose.
+![Статус проекта](https://img.shields.io/badge/Статус_разработки-100%25_Выполнено-success?style=for-the-badge)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![Django](https://img.shields.io/badge/Django-5.1-092E20?style=for-the-badge&logo=django&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
-## 2. Навигация по документации
-Перед выполнением любой задачи ИИ-агент обязан ознакомиться со следующими файлами:
-1. `docs/01_SYSTEM_ARCHITECTURE.md` — детальная трехзвенная архитектура, модули, сервисный слой, конечный автомат (FSM) ЖЦ ПО и карта интерфейса.
-2. `docs/02_DATABASE_SCHEMA_AND_ENTITIES.md` — спецификация БД, разделение сущностей на материальные и информационные (справочная, условно-постоянная, оперативная информация) согласно п. 3.3 методических указаний.
-3. `docs/03_TECHNICAL_SPECIFICATION_GOST.md` — формализованное Техническое задание (ТЗ) по ГОСТ 34.602-89.
-4. `docs/04_COURSEWORK_MAPPING.md` — соответствие кода и артефактов проекта разделам пояснительной записки курсовой работы.
+> [!IMPORTANT]
+> **Тема курсовой работы:** *«Системный инжиниринг информационной системы учета лицензий и жизненного цикла программного обеспечения предприятия»* (направление `09.04.02 Информационные системы и технологии`, магистратура).
+> Все задачи (`TASK_01` – `TASK_06`) **реализованы в коде, покрыты тестами и синхронизированы с методическими указаниями**.
 
-## 3. Очередность выполнения задач (Backlog агентов)
-Задачи расположены в папке `docs/tasks/` и должны выполняться строго последовательно:
-- `docs/tasks/TASK_01_CORE_AND_AUTH.md` — Модели подразделений, сотрудников, профилей ролей (RBAC) и журнала аудита ЖЦ (`apps.core`).
-- `docs/tasks/TASK_02_CATALOG_AND_ASSETS.md` — Справочники вендоров, категорий ПО, типов лицензий, каталога ПО и рабочих станций (`apps.catalog`).
-- `docs/tasks/TASK_03_LICENSES_LIFECYCLE.md` — Договоры, лицензии, сервис управления жизненным циклом (State Machine) и логирование переходов (`apps.licenses`).
-- `docs/tasks/TASK_04_INSTALLATIONS_COMPLIANCE.md` — Инсталляции ПО на ПК, валидатор лицензионных квот (Compliance), рехарвестинг и заявки на ПО (`apps.licenses`).
-- `docs/tasks/TASK_05_DASHBOARD_AND_REPORTS.md` — Веб-интерфейс, аналитический дашборд с графиками, экспорт отчетов в Excel/PDF, расчет экономики и скрипт `seed_demo_data` (`apps.reports`).
-- `docs/tasks/TASK_06_INVENTORY_AGENT_API.md` — REST API приема телеметрии и консольный Python-агент автоматической инвентаризации ПК (`scripts/inventory_agent.py`).
+---
 
-## 4. Правила написания кода (Coding Standards для агентов)
-1. **Вся бизнес-логика выносится в сервисный слой (`services.py`)**: модели (`models.py`) отвечают за структуру данных и базовые ограничения целостности, а сложные операции (перевод этапа ЖЦ, проверка квот, рехарвестинг, агрегация отчетов) реализуются в `apps/<app_name>/services.py`.
-2. **Локализация**: все `verbose_name`, ` verbose_name_plural`, `help_text`, сообщения валидации и подписи в шаблонах должны быть на русском языке.
-3. **Неизменяемый аудит**: любое изменение этапа жизненного цикла лицензии (`License.lifecycle_stage`) или статуса установки должно автоматически создавать запись в `LifecycleLog`.
-4. **Тестирование и проверки**: после реализации каждой задачи агент должен создать миграции (`makemigrations`), применить их (`migrate`) и написать unit-тесты в `apps/<app_name>/tests.py`.
+## 📊 Сводная матрица выполнения задач (Backlog & DoD)
+
+| Код задачи | Наименование модуля и задачи | Целевой пакет | Статус | Тесты |
+|:---:|---|---|:---:|:---:|
+| [**TASK 01**](tasks/TASK_01_CORE_AND_AUTH.md) | Модуль ядра, оргструктуры, RBAC и неизменяемого журнала аудита ЖЦ | `apps.core` | ✅ **ВЫПОЛНЕНО** | `2/2 OK` |
+| [**TASK 02**](tasks/TASK_02_CATALOG_AND_ASSETS.md) | Справочники вендоров, категорий, реестр ПО Минцифры и рабочие станции | `apps.catalog` | ✅ **ВЫПОЛНЕНО** | `2/2 OK` |
+| [**TASK 03**](tasks/TASK_03_LICENSES_LIFECYCLE.md) | Договоры поставки, лицензии и конечный автомат жизненного цикла (FSM) | `apps.licenses` | ✅ **ВЫПОЛНЕНО** | `2/2 OK` |
+| [**TASK 04**](tasks/TASK_04_INSTALLATIONS_COMPLIANCE.md) | Инсталляции ПО, контроль квот (Compliance), рехарвестинг и заявки | `apps.licenses` | ✅ **ВЫПОЛНЕНО** | `2/2 OK` |
+| [**TASK 05**](tasks/TASK_05_DASHBOARD_AND_REPORTS.md) | Дашборд (Chart.js), генерация Excel/PDF, экономика (п. 3.6) и `seed_demo_data` | `apps.reports` | ✅ **ВЫПОЛНЕНО** | `2/2 OK` |
+| [**TASK 06**](tasks/TASK_06_INVENTORY_AGENT_API.md) | REST API приема телеметрии и CLI Python-агент инвентаризации ПК | `scripts/` + API | ✅ **ВЫПОЛНЕНО** | `2/2 OK` |
+
+### Чек-лист готовности проекта
+- [x] Спроектирована трехзвенная архитектура (`Веб-клиент` ↔ `Django/Gunicorn` ↔ `PostgreSQL 16`).
+- [x] Реализованы 11 таблиц реляционной БД с разделением на материальные и информационные сущности.
+- [x] Реализован конечный автомат (FSM) из 7 этапов жизненного цикла ПО с автоматическим аудитом.
+- [x] Реализованы 7 функций обработки данных (квоты, мониторинг сроков, рехарвестинг, прогноз бюджета, телеметрия и др.).
+- [x] Реализована выгрузка ведомостей в `.xlsx` (`openpyxl`) и печатной формы Акта ввода в `.pdf` (`reportlab`).
+- [x] Реализован интерактивный модуль оценки экономического эффекта по формуле `(1.1)` методички.
+
+---
+
+## 🗺️ Граф зависимостей модулей и задач (Mermaid)
+
+```mermaid
+flowchart LR
+    T1["✅ TASK 01: apps.core<br/>Department, Employee, LifecycleLog"]
+    T2["✅ TASK 02: apps.catalog<br/>Vendor, SoftwareProduct, Workstation"]
+    T3["✅ TASK 03: apps.licenses (FSM)<br/>Contract, License, Stage Transitions"]
+    T4["✅ TASK 04: apps.licenses (Compliance)<br/>Installation, Reharvesting, Requests"]
+    T5["✅ TASK 05: apps.reports<br/>Dashboard, XLSX/PDF, Economics 3.6"]
+    T6["✅ TASK 06: Inventory Agent<br/>POST /api/v1/inventory/report/"]
+
+    T1 --> T2
+    T1 --> T3
+    T2 --> T3
+    T3 --> T4
+    T4 --> T5
+    T4 --> T6
+```
+
+---
+
+## 📚 Реестр проектной документации
+
+1. **[01_SYSTEM_ARCHITECTURE.md](01_SYSTEM_ARCHITECTURE.md)** — Трехзвенная архитектура, диаграмма компонентов, граф переходов жизненного цикла ПО (`stateDiagram-v2`), диаграмма последовательности (`sequenceDiagram`) и карта навигации интерфейса (п. 3.5 методички).
+2. **[02_DATABASE_SCHEMA_AND_ENTITIES.md](02_DATABASE_SCHEMA_AND_ENTITIES.md)** — Классификация сущностей по п. 3.3 методички и полная ER-диаграмма базы данных (`erDiagram`).
+3. **[03_TECHNICAL_SPECIFICATION_GOST.md](03_TECHNICAL_SPECIFICATION_GOST.md)** — Техническое задание по ГОСТ 34.602-89 и схема бизнес-процессов (по аналогии с рис. 3.1 методички).
+4. **[04_COURSEWORK_MAPPING.md](04_COURSEWORK_MAPPING.md)** — Таблица трассировки разделов пояснительной записки курсовой работы и исходного кода проекта.

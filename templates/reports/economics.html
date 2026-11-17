@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block content %}
+<h3 class="fw-bold mb-3">Оценка экономического эффекта внедрения АИС «SoftCycle» (п. 3.6 методических указаний)</h3>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">R1 (Затраты на труд до внедрения, руб./год)</label>
+                <input type="number" step="1000" name="r1" value="{{ r1_annual|floatformat:0 }}" class="form-control">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">R2 (Затраты на труд после внедрения, руб./год)</label>
+                <input type="number" step="1000" name="r2" value="{{ r2_annual|floatformat:0 }}" class="form-control">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">N (Нормативный срок окупаемости, лет)</label>
+                <input type="number" step="0.1" name="n" value="{{ years_n }}" class="form-control">
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-primary w-100">Пересчитать эффект E</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="alert alert-success shadow-sm">
+    <h5 class="fw-bold mb-1">Расчет по формуле (1.1) методических указаний: E = (R1 - R2) * N - S</h5>
+    <div>
+        Капитальные затраты (создание ИС + инфраструктура) <strong>S = {{ total_capital_s|floatformat:0 }} руб.</strong> |
+        Годовая экономия ФОТ и лицензий <strong>(R1 - R2) = {{ annual_savings|floatformat:0 }} руб./год</strong> |
+        Чистый экономический эффект <strong>E = {{ economic_effect_e|floatformat:0 }} руб.</strong> |
+        Срок окупаемости: <strong>{{ payback_years }} года ({{ payback_months }} мес.)</strong>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-bold">Таблица 3.3 — Затраты на создание информационной системы</div>
+            <table class="table table-bordered mb-0">
+                <thead class="table-light">
+                    <tr><th>№</th><th>Наименование</th><th>Мес. (руб.)</th><th>Годовой (руб.)</th></tr>
+                </thead>
+                <tbody>
+                    {% for row in table_3_3 %}
+                    <tr><td>{{ row.num }}</td><td>{{ row.name }}</td><td>{{ row.monthly }}</td><td>{{ row.annual }}</td></tr>
+                    {% endfor %}
+                    <tr class="fw-bold table-secondary"><td colspan="3">Всего:</td><td>{{ dev_cost|floatformat:0 }}</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-bold">Таблица 3.4 — Затраты на создание инфраструктуры ИС</div>
+            <table class="table table-bordered mb-0">
+                <thead class="table-light">
+                    <tr><th>№</th><th>Наименование</th><th>Шт.</th><th>Цена (руб.)</th><th>Итого (руб.)</th></tr>
+                </thead>
+                <tbody>
+                    {% for row in table_3_4 %}
+                    <tr><td>{{ row.num }}</td><td>{{ row.name }}</td><td>{{ row.qty }}</td><td>{{ row.price }}</td><td>{{ row.total }}</td></tr>
+                    {% endfor %}
+                    <tr class="fw-bold table-secondary"><td colspan="4">Всего:</td><td>{{ infra_cost|floatformat:0 }}</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="col-md-12">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-bold">Таблица 3.5 — Затраты на оплату труда после внедрения ИС (R2)</div>
+            <table class="table table-bordered mb-0">
+                <thead class="table-light">
+                    <tr><th>№</th><th>Должность</th><th>Кол-во (чел.)</th><th>Оклад (руб.)</th><th>Годовой оклад (руб.)</th><th>Итого (руб.)</th></tr>
+                </thead>
+                <tbody>
+                    {% for row in table_3_5 %}
+                    <tr><td>{{ row.num }}</td><td>{{ row.role }}</td><td>{{ row.qty }}</td><td>{{ row.salary }}</td><td>{{ row.annual }}</td><td>{{ row.total }}</td></tr>
+                    {% endfor %}
+                    <tr class="fw-bold table-secondary"><td colspan="5">Всего (R2):</td><td>{{ r2_annual|floatformat:0 }}</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

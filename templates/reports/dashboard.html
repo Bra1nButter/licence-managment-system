@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="fw-bold mb-0">Аналитическая панель управления программными активами</h2>
+        <p class="text-muted mb-0">Мониторинг лицензионных квот, сроков действия и этапов жизненного цикла ПО</p>
+    </div>
+    <form method="post" action="{% url 'trigger_reharvest' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary">
+            Выполнить рехарвестинг лицензий ({{ reharvest_count }})
+        </button>
+    </form>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-2">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Всего пулов лицензий</div>
+                <div class="fs-3 fw-bold">{{ total_licenses }}</div>
+                <div class="small text-secondary">Квота: {{ used_seats }} / {{ total_seats }} мест</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Истекают / Истекли</div>
+                <div class="fs-3 fw-bold text-warning">{{ expiring_count }}</div>
+                <div class="small text-secondary">Контроль &lt; 30 дней</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Нарушения Compliance</div>
+                <div class="fs-3 fw-bold text-danger">{{ non_compliant_count }}</div>
+                <div class="small text-secondary">Установки без лицензии</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Кандидаты рехарвестинга</div>
+                <div class="fs-3 fw-bold text-info">{{ reharvest_count }}</div>
+                <div class="small text-secondary">Списанные ПК / Уволенные</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Реестр ПО Минцифры</div>
+                <div class="fs-3 fw-bold text-success">{{ domestic_share }}%</div>
+                <div class="small text-secondary">Импортозамещение</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Бюджет продления</div>
+                <div class="fs-5 fw-bold">{{ renewal_budget }} ₽</div>
+                <div class="small text-secondary">Годовой прогноз</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white fw-bold">Распределение лицензий по этапам жизненного цикла</div>
+            <div class="card-body">
+                <canvas id="stageChart" height="220"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white fw-bold">Затраты на приобретение лицензий по вендорам (руб.)</div>
+            <div class="card-body">
+                <canvas id="vendorChart" height="220"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-bold text-danger">Лицензии, требующие продления или вывода из эксплуатации</div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>ПО</th>
+                            <th>Ключ</th>
+                            <th>Этап ЖЦ</th>
+                            <th>Окончание</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for lic in expiring_licenses %}
+                        <tr>
+                            <td>{{ lic.software_product }}</td>
+                            <td><code>{{ lic.license_key }}</code></td>
+                            <td><span class="badge bg-warning text-dark">{{ lic.get_lifecycle_stage_display }}</span></td>
+                            <td>{{ lic.expiration_date|default:"—" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-center text-muted py-3">Нет просроченных лицензий</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-bold text-primary">Кандидаты на рехарвестинг (возврат в резерв)</div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Рабочая станция</th>
+                            <th>Сотрудник</th>
+                            <th>ПО</th>
+                            <th>Причина возврата</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for inst in reharvest_candidates %}
+                        <tr>
+                            <td>{{ inst.workstation.hostname }}</td>
+                            <td>{{ inst.workstation.employee.full_name|default:"—" }}</td>
+                            <td>{{ inst.software_product }}</td>
+                            <td>
+                                {% if inst.workstation.status == 'DECOMMISSIONED' %}
+                                    <span class="badge bg-secondary">Оборудование списано</span>
+                                {% else %}
+                                    <span class="badge bg-danger">Сотрудник уволен</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-center text-muted py-3">Все закрепленные лицензии используются активно</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ stage_labels|json_script:"stage-labels-data" }}
+{{ stage_values|json_script:"stage-values-data" }}
+{{ vendor_labels|json_script:"vendor-labels-data" }}
+{{ vendor_values|json_script:"vendor-values-data" }}
+
+<script>
+    const stageLabels = JSON.parse(document.getElementById('stage-labels-data').textContent);
+    const stageValues = JSON.parse(document.getElementById('stage-values-data').textContent);
+    const vendorLabels = JSON.parse(document.getElementById('vendor-labels-data').textContent);
+    const vendorValues = JSON.parse(document.getElementById('vendor-values-data').textContent);
+
+    new Chart(document.getElementById('stageChart'), {
+        type: 'bar',
+        data: {
+            labels: stageLabels,
+            datasets: [{
+                label: 'Количество лицензий',
+                data: stageValues,
+                backgroundColor: '#0d6efd'
+            }]
+        },
+        options: { responsive: true, plugins: { legend: { display: false } } }
+    });
+
+    new Chart(document.getElementById('vendorChart'), {
+        type: 'doughnut',
+        data: {
+            labels: vendorLabels,
+            datasets: [{
+                data: vendorValues,
+                backgroundColor: ['#0d6efd', '#198754', '#ffc107', '#dc3545', '#6f42c1', '#20c997']
+            }]
+        },
+        options: { responsive: true }
+    });
+</script>
+{% endblock %}

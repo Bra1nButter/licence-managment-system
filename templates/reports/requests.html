@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-dark text-white fw-bold">Подать заявку на ПО / продление</div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label">Заявитель</label>
+                        <select name="requester_id" class="form-select" required>
+                            {% for emp in employees %}
+                                <option value="{{ emp.pk }}">{{ emp.full_name }} ({{ emp.department.code }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Рабочая станция</label>
+                        <select name="workstation_id" class="form-select" required>
+                            {% for ws in workstations %}
+                                <option value="{{ ws.pk }}">{{ ws.hostname }} ({{ ws.inventory_number }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Программный продукт</label>
+                        <select name="software_product_id" class="form-select" required>
+                            {% for prod in products %}
+                                <option value="{{ prod.pk }}">{{ prod }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Тип заявки</label>
+                        <select name="request_type" class="form-select">
+                            {% for code, label in request_types %}
+                                <option value="{{ code }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Производственное обоснование</label>
+                        <textarea name="justification" class="form-control" rows="3" required></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Зарегистрировать заявку</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-8">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-bold">Реестр заявок на предоставление и продление ПО</div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>№</th>
+                            <th>Заявитель / ПК</th>
+                            <th>Программный продукт</th>
+                            <th>Тип</th>
+                            <th>Обоснование</th>
+                            <th>Статус</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for req in requests %}
+                        <tr>
+                            <td>#{{ req.pk }}</td>
+                            <td>
+                                <div class="fw-semibold">{{ req.requester.full_name }}</div>
+                                <small class="text-muted">{{ req.workstation.hostname|default:"—" }}</small>
+                            </td>
+                            <td>{{ req.software_product }}</td>
+                            <td>{{ req.get_request_type_display }}</td>
+                            <td><small>{{ req.justification }}</small></td>
+                            <td><span class="badge bg-primary">{{ req.get_status_display }}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

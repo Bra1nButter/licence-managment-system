@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<h3 class="fw-bold mb-3">Неизменяемый журнал аудита событий жизненного цикла (LifecycleLog)</h3>
+
+<div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-striped align-middle mb-0">
+            <thead class="table-dark">
+                <tr>
+                    <th>Дата и время</th>
+                    <th>Тип объекта</th>
+                    <th>Объект учета</th>
+                    <th>Предыдущий этап</th>
+                    <th>Новый этап</th>
+                    <th>Исполнитель</th>
+                    <th>Комментарий</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                <tr>
+                    <td>{{ log.created_at|date:"d.m.Y H:i:s" }}</td>
+                    <td><span class="badge bg-secondary">{{ log.entity_type }}</span></td>
+                    <td class="fw-semibold">{{ log.entity_repr }}</td>
+                    <td><code>{{ log.previous_state|default:"—" }}</code></td>
+                    <td><span class="badge bg-primary">{{ log.new_state }}</span></td>
+                    <td>{{ log.actor.full_name|default:"Система / Автомат" }}</td>
+                    <td>{{ log.comment }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
