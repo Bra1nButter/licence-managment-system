@@ -96,6 +96,8 @@ class License(models.Model):
 
     @property
     def used_seats(self) -> int:
+        if hasattr(self, "active_seats_count"):
+            return int(self.active_seats_count or 0)
         return self.installations.filter(is_active=True).count()
 
     @property
@@ -153,10 +155,16 @@ class Installation(models.Model):
             return True
         if not self.license_id:
             return False
-        return self.license.lifecycle_stage in (
+        if self.license.lifecycle_stage not in (
             License.LifecycleStage.ACTIVE,
             License.LifecycleStage.EXPIRING,
-        )
+        ):
+            return False
+        if self.license.expiration_date and self.license.expiration_date < date.today():
+            return False
+        if self.license.is_overallocated:
+            return False
+        return True
 
 
 class SoftwareRequest(models.Model):

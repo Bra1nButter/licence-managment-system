@@ -1,7 +1,18 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h3 class="fw-bold mb-0">Журнал инсталляций ПО и сверка лицензионного соответствия (Compliance)</h3>
+    <form method="get" class="d-flex gap-2">
+        <input type="text" name="q" value="{{ search_query }}" class="form-control form-control-sm" placeholder="Поиск по ПК, ПО, ключу">
+        <select name="filter" class="form-select form-select-sm">
+            <option value="all" {% if current_filter == 'all' %}selected{% endif %}>Все инсталляции</option>
+            <option value="non_compliant" {% if current_filter == 'non_compliant' %}selected{% endif %}>Нарушения Compliance</option>
+            <option value="reharvest" {% if current_filter == 'reharvest' %}selected{% endif %}>Кандидаты рехарвестинга</option>
+            <option value="active" {% if current_filter == 'active' %}selected{% endif %}>Только активные</option>
+            <option value="inactive" {% if current_filter == 'inactive' %}selected{% endif %}>Деактивированные</option>
+        </select>
+        <button type="submit" class="btn btn-sm btn-dark">Применить</button>
+    </form>
 </div>
 
 <div class="card border-0 shadow-sm">
@@ -16,6 +27,9 @@
                     <th>Дата установки</th>
                     <th>Источник</th>
                     <th>Статус Compliance</th>
+                    {% if is_sam_manager %}
+                    <th>Действия</th>
+                    {% endif %}
                 </tr>
             </thead>
             <tbody>
@@ -27,7 +41,7 @@
                     </td>
                     <td>
                         <div>{{ inst.workstation.department.name }}</div>
-                        <small class="text-muted">{{ inst.workstation.employee.full_name|default:"Не закреплен" }} ({{ inst.workstation.employee.get_status_display|default:"—" }})</small>
+                        <small class="text-muted">{{ inst.workstation.employee.full_name|default:"Не закреплен" }}{% if inst.workstation.employee %} ({{ inst.workstation.employee.get_status_display }}){% endif %}</small>
                     </td>
                     <td>{{ inst.software_product }}</td>
                     <td>
@@ -54,7 +68,34 @@
                             <span class="badge bg-danger">НАРУШЕНИЕ COMPLIANCE</span>
                         {% endif %}
                     </td>
+                    {% if is_sam_manager %}
+                    <td>
+                        {% if inst.is_active %}
+                        <div class="d-flex flex-column gap-1">
+                            {% if not inst.license and inst.available_licenses %}
+                            <form method="post" action="{% url 'installation_assign_license' inst.pk %}" class="d-flex gap-1">
+                                {% csrf_token %}
+                                <select name="license_id" class="form-select form-select-sm" required>
+                                    {% for lic in inst.available_licenses %}
+                                    <option value="{{ lic.pk }}">{{ lic.license_key }} ({{ lic.available_seats }} св.)</option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-sm btn-success">Привязать</button>
+                            </form>
+                            {% endif %}
+                            <form method="post" action="{% url 'installation_deactivate' inst.pk %}">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger w-100">Деактивировать</button>
+                            </form>
+                        </div>
+                        {% else %}
+                        <span class="text-muted small">—</span>
+                        {% endif %}
+                    </td>
+                    {% endif %}
                 </tr>
+                {% empty %}
+                <tr><td colspan="{% if is_sam_manager %}8{% else %}7{% endif %}" class="text-center text-muted py-4">Записи по выбранному фильтру отсутствуют</td></tr>
                 {% endfor %}
             </tbody>
         </table>

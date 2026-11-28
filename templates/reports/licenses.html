@@ -1,21 +1,61 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h3 class="fw-bold mb-0">Реестр лицензий и управление жизненным циклом ПО</h3>
-    <form method="get" class="d-flex gap-2">
-        <select name="stage" class="form-select form-select-sm">
-            <option value="">Все этапы ЖЦ</option>
-            {% for code, name in stages %}
-                <option value="{{ code }}" {% if current_stage == code %}selected{% endif %}>{{ name }}</option>
-            {% endfor %}
-        </select>
-        <select name="domestic" class="form-select form-select-sm">
-            <option value="">Все продукты</option>
-            <option value="1" {% if current_domestic == '1' %}selected{% endif %}>Только Реестр РФ</option>
-        </select>
-        <button type="submit" class="btn btn-sm btn-dark">Фильтр</button>
-    </form>
+    <div class="d-flex flex-wrap gap-2">
+        {% if is_sam_manager %}
+        <form method="post" action="{% url 'refresh_expirations' %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm btn-outline-warning text-dark">Проверить сроки ЖЦ</button>
+        </form>
+        {% endif %}
+        <form method="get" class="d-flex gap-2">
+            <select name="stage" class="form-select form-select-sm">
+                <option value="">Все этапы ЖЦ</option>
+                {% for code, name in stages %}
+                    <option value="{{ code }}" {% if current_stage == code %}selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+            <select name="domestic" class="form-select form-select-sm">
+                <option value="">Все продукты</option>
+                <option value="1" {% if current_domestic == '1' %}selected{% endif %}>Только Реестр РФ</option>
+            </select>
+            <button type="submit" class="btn btn-sm btn-dark">Фильтр</button>
+        </form>
+    </div>
 </div>
+
+{% if is_sam_manager %}
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-bold">Выдача лицензии на рабочую станцию (Контроль квот)</div>
+    <div class="card-body">
+        <form method="post" action="{% url 'license_allocate' %}" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold">Пул лицензий (со свободной квотой)</label>
+                <select name="license_id" class="form-select form-select-sm" required>
+                    <option value="">Выберите лицензию...</option>
+                    {% for lic in allocatable_licenses %}
+                    <option value="{{ lic.pk }}">{{ lic.software_product }} [{{ lic.license_key }}] — свободно {{ lic.available_seats }} из {{ lic.total_seats }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold">Целевая рабочая станция</label>
+                <select name="workstation_id" class="form-select form-select-sm" required>
+                    <option value="">Выберите станцию...</option>
+                    {% for ws in workstations %}
+                    <option value="{{ ws.pk }}">{{ ws.hostname }} ({{ ws.inventory_number }} — {{ ws.department.code }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-sm btn-primary w-100">Закрепить</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
 
 <div class="card border-0 shadow-sm">
     <div class="table-responsive">
@@ -28,7 +68,9 @@
                     <th>Квота (Занято/Всего)</th>
                     <th>Срок окончания</th>
                     <th>Текущий этап ЖЦ</th>
+                    {% if is_sam_manager %}
                     <th>Перевод этапа ЖЦ (FSM)</th>
+                    {% endif %}
                 </tr>
             </thead>
             <tbody>
@@ -51,17 +93,25 @@
                     </td>
                     <td>{{ lic.expiration_date|default:"Бессрочно" }}</td>
                     <td><span class="badge bg-primary">{{ lic.get_lifecycle_stage_display }}</span></td>
+                    {% if is_sam_manager %}
                     <td>
+                        {% if lic.allowed_next_stages %}
                         <form method="post" action="{% url 'license_transition' lic.pk %}" class="d-flex gap-1">
                             {% csrf_token %}
-                            <select name="new_stage" class="form-select form-select-sm">
-                                {% for code, name in stages %}
-                                    <option value="{{ code }}" {% if lic.lifecycle_stage == code %}selected{% endif %}>{{ name }}</option>
+                            <select name="new_stage" class="form-select form-select-sm" required>
+                                <option value="">Выберите этап...</option>
+                                {% for code, name in lic.allowed_next_stages %}
+                                    <option value="{{ code }}">{{ name }}</option>
                                 {% endfor %}
                             </select>
+                            <input type="text" name="comment" class="form-control form-control-sm" placeholder="Комментарий" style="max-width: 140px;">
                             <button type="submit" class="btn btn-sm btn-outline-primary">Применить</button>
                         </form>
+                        {% else %}
+                        <span class="text-muted small">Терминальный этап</span>
+                        {% endif %}
                     </td>
+                    {% endif %}
                 </tr>
                 {% endfor %}
             </tbody>

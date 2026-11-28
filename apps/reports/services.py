@@ -2,27 +2,37 @@ import io
 import os
 from datetime import date
 from decimal import Decimal
-from typing import Any, Dict
+from typing import Any, Dict, Optional, Tuple
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from django.db.models import Sum
-from apps.catalog.models import SoftwareProduct
-from apps.licenses.models import Installation, License
+from django.db.models import Count, Q, Sum
+from apps.catalog.models import SoftwareProduct, Workstation
+from apps.core.models import Employee
+from apps.licenses.models import Installation, License, SoftwareRequest
 from apps.licenses.services import find_reharvesting_candidates
 
 
 def get_dashboard_metrics() -> Dict[str, Any]:
     """Формирует сводные аналитические показатели и ряды данных для графиков дашборда."""
-    licenses = list(License.objects.select_related("software_product", "software_product__vendor", "license_type"))
-    installations = list(
-        Installation.objects.select_related("workstation", "software_product", "license").filter(is_active=True)
+    licenses = list(
+        License.objects.select_related("software_product", "software_product__vendor", "license_type")
+        .annotate(active_seats_count=Count("installations", filter=Q(installations__is_active=True)))
     )
+    lic_map = {lic.pk: lic for lic in licenses}
+
+    installations = list(
+        Installation.objects.select_related("workstation", "software_product", "license")
+        .filter(is_active=True)
+    )
+    for inst in installations:
+        if inst.license_id and inst.license_id in lic_map:
+            inst.license = lic_map[inst.license_id]
 
     total_licenses = len(licenses)
     total_seats = sum(lic.total_seats for lic in licenses)
@@ -37,14 +47,15 @@ def get_dashboard_metrics() -> Dict[str, Any]:
     domestic_products = SoftwareProduct.objects.filter(is_domestic_registry=True).count()
     domestic_share = int(round((domestic_products / total_products) * 100)) if total_products else 0
 
-    renewal_budget = sum((lic.annual_renewal_cost for lic in licenses if lic.lifecycle_stage != License.LifecycleStage.RETIRED), Decimal("0.00"))
+    renewal_budget = sum(
+        (lic.annual_renewal_cost for lic in licenses if lic.lifecycle_stage != License.LifecycleStage.RETIRED),
+        Decimal("0.00"),
+    )
 
-    # Данные для графика №1: Распределение по этапам ЖЦ
     stage_counts: Dict[str, int] = {}
     for code, label in License.LifecycleStage.choices:
         stage_counts[label] = sum(1 for lic in licenses if lic.lifecycle_stage == code)
 
-    # Данные для графика №2: Затраты по вендорам
     vendor_costs_qs = (
         License.objects.values("software_product__vendor__name")
         .annotate(total_cost=Sum("unit_cost"))
@@ -71,6 +82,37 @@ def get_dashboard_metrics() -> Dict[str, Any]:
     }
 
 
+def get_employee_dashboard_metrics(employee: Optional[Employee]) -> Dict[str, Any]:
+    """Формирует сводку рабочего места для пользователя с ролью 'Сотрудник'."""
+    if employee is None:
+        return {
+            "workstations": [],
+            "installations": [],
+            "requests": [],
+        }
+
+    workstations = list(
+        Workstation.objects.select_related("department")
+        .filter(employee=employee)
+        .order_by("hostname")
+    )
+    installations = list(
+        Installation.objects.select_related("workstation", "software_product", "license")
+        .filter(workstation__employee=employee, is_active=True)
+        .order_by("workstation__hostname", "software_product__name")
+    )
+    requests = list(
+        SoftwareRequest.objects.select_related("workstation", "software_product", "allocated_license")
+        .filter(requester=employee)
+        .order_by("-created_at")[:10]
+    )
+    return {
+        "workstations": workstations,
+        "installations": installations,
+        "requests": requests,
+    }
+
+
 def calculate_economic_effect(
     r1_annual: float = 1380000.0,
     r2_annual: float = 900000.0,
@@ -85,8 +127,13 @@ def calculate_economic_effect(
     total_capital_s = dev_cost + infra_cost
     annual_savings = r1_annual - r2_annual
     economic_effect_e = annual_savings * years_n - total_capital_s
-    payback_years = round(total_capital_s / annual_savings, 2) if annual_savings > 0 else 0.0
-    payback_months = round(payback_years * 12, 1)
+
+    if annual_savings > 0:
+        payback_years: Optional[float] = round(total_capital_s / annual_savings, 2)
+        payback_months: Optional[float] = round(payback_years * 12, 1)
+    else:
+        payback_years = None
+        payback_months = None
 
     table_3_3 = [
         {"num": 1, "name": "Разработка и настройка АИС «SoftCycle»", "monthly": 7000, "annual": 84000},
@@ -118,6 +165,7 @@ def calculate_economic_effect(
         "economic_effect_e": economic_effect_e,
         "payback_years": payback_years,
         "payback_months": payback_months,
+        "is_profitable": economic_effect_e > 0,
         "table_3_3": table_3_3,
         "table_3_4": table_3_4,
         "table_3_5": table_3_5,
@@ -125,14 +173,15 @@ def calculate_economic_effect(
 
 
 def generate_compliance_excel() -> bytes:
-    """Генерирует Excel-отчет (.xlsx) о лицензионном соответствии и бюджете продления."""
+    """Генерирует Excel-отчет (.xlsx) с реестром лицензий и ведомостью нарушений Compliance."""
     wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "Реестр лицензий и Compliance"
-
     header_fill = PatternFill(start_color="1F4E78", end_color="1F4E78", fill_type="solid")
     header_font = Font(color="FFFFFF", bold=True)
+    alert_fill = PatternFill(start_color="FDE8E8", end_color="FDE8E8", fill_type="solid")
 
+    # Лист 1: Реестр лицензий
+    ws = wb.active
+    ws.title = "Реестр лицензий"
     headers = [
         "ID",
         "Программный продукт",
@@ -153,7 +202,13 @@ def generate_compliance_excel() -> bytes:
         cell.font = header_font
         cell.alignment = Alignment(horizontal="center")
 
-    for lic in License.objects.select_related("software_product", "software_product__vendor"):
+    licenses = list(
+        License.objects.select_related("software_product", "software_product__vendor")
+        .annotate(active_seats_count=Count("installations", filter=Q(installations__is_active=True)))
+    )
+    lic_map = {lic.pk: lic for lic in licenses}
+
+    for lic in licenses:
         ws.append(
             [
                 lic.pk,
@@ -174,35 +229,133 @@ def generate_compliance_excel() -> bytes:
         max_len = max(len(str(cell.value or "")) for cell in col)
         ws.column_dimensions[col[0].column_letter].width = min(max_len + 4, 42)
 
+    # Лист 2: Инсталляции и нарушения Compliance
+    ws_inst = wb.create_sheet(title="Инсталляции и Compliance")
+    inst_headers = [
+        "ID",
+        "Рабочая станция",
+        "Подразделение",
+        "Сотрудник",
+        "Программный продукт",
+        "Ключ лицензии",
+        "Источник",
+        "Активна",
+        "Статус Compliance",
+    ]
+    ws_inst.append(inst_headers)
+    for col_num in range(1, len(inst_headers) + 1):
+        cell = ws_inst.cell(row=1, column=col_num)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center")
+
+    installations = Installation.objects.select_related(
+        "workstation",
+        "workstation__department",
+        "workstation__employee",
+        "software_product",
+        "license",
+    )
+    for row_idx, inst in enumerate(installations, start=2):
+        if inst.license_id and inst.license_id in lic_map:
+            inst.license = lic_map[inst.license_id]
+
+        if not inst.is_active:
+            status_text = "Деактивирована (Возврат)"
+        elif inst.is_compliant:
+            status_text = "Соответствует"
+        else:
+            status_text = "НАРУШЕНИЕ COMPLIANCE"
+
+        ws_inst.append(
+            [
+                inst.pk,
+                inst.workstation.hostname,
+                inst.workstation.department.name,
+                inst.workstation.employee.full_name if inst.workstation.employee else "Не закреплен",
+                str(inst.software_product),
+                inst.license.license_key if inst.license else "ОТСУТСТВУЕТ",
+                "Python-Агент" if inst.discovered_by_agent else "Вручную / Заявка",
+                "Да" if inst.is_active else "Нет",
+                status_text,
+            ]
+        )
+        if inst.is_active and not inst.is_compliant:
+            for col_num in range(1, len(inst_headers) + 1):
+                ws_inst.cell(row=row_idx, column=col_num).fill = alert_fill
+
+    for col in ws_inst.columns:
+        max_len = max(len(str(cell.value or "")) for cell in col)
+        ws_inst.column_dimensions[col[0].column_letter].width = min(max_len + 4, 42)
+
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
 
 
-def _register_cyrillic_font() -> str:
-    candidate_paths = [
+def _register_cyrillic_fonts() -> Tuple[str, str]:
+    registered = set(pdfmetrics.getRegisteredFontNames())
+    if "CyrillicFont" in registered:
+        bold_name = "CyrillicFontBold" if "CyrillicFontBold" in registered else "CyrillicFont"
+        return "CyrillicFont", bold_name
+
+    regular_candidates = [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "C:/Windows/Fonts/arial.ttf",
         "C:/Windows/Fonts/tahoma.ttf",
     ]
-    for path in candidate_paths:
+    bold_candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "C:/Windows/Fonts/arialbd.ttf",
+        "C:/Windows/Fonts/tahomabd.ttf",
+    ]
+
+    regular_name = "Helvetica"
+    for path in regular_candidates:
         if os.path.exists(path):
             pdfmetrics.registerFont(TTFont("CyrillicFont", path))
-            return "CyrillicFont"
-    return "Helvetica"
+            regular_name = "CyrillicFont"
+            break
+
+    bold_name = regular_name
+    if regular_name == "CyrillicFont":
+        for path in bold_candidates:
+            if os.path.exists(path):
+                pdfmetrics.registerFont(TTFont("CyrillicFontBold", path))
+                bold_name = "CyrillicFontBold"
+                break
+
+    return regular_name, bold_name
 
 
-def generate_commissioning_pdf() -> bytes:
+def _resolve_signatory_name(actor: Optional[Employee]) -> str:
+    if actor and actor.full_name:
+        return actor.full_name
+    sam_emp = (
+        Employee.objects.filter(
+            status=Employee.Status.ACTIVE,
+            role__in=[Employee.Role.IT_ASSET_MANAGER, Employee.Role.ADMIN],
+        )
+        .order_by("id")
+        .first()
+    )
+    if sam_emp:
+        return sam_emp.full_name
+    return "Ответственный специалист SAM"
+
+
+def generate_commissioning_pdf(actor: Optional[Employee] = None) -> bytes:
     """Генерирует PDF-документ 'Акт ввода ПО в эксплуатацию и закрепления лицензий'."""
     buffer = io.BytesIO()
-    font_name = _register_cyrillic_font()
+    font_name, bold_font_name = _register_cyrillic_fonts()
+    signatory_name = _resolve_signatory_name(actor)
 
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=36)
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle(
         "RussianTitle",
         parent=styles["Heading1"],
-        fontName=font_name,
+        fontName=bold_font_name,
         fontSize=14,
         leading=18,
         alignment=1,
@@ -214,6 +367,21 @@ def generate_commissioning_pdf() -> bytes:
         fontSize=10,
         leading=13,
     )
+    header_cell_style = ParagraphStyle(
+        "RussianTableHeader",
+        parent=styles["Normal"],
+        fontName=bold_font_name,
+        fontSize=8,
+        leading=10,
+        textColor=colors.whitesmoke,
+    )
+    cell_style = ParagraphStyle(
+        "RussianTableCell",
+        parent=styles["Normal"],
+        fontName=font_name,
+        fontSize=8,
+        leading=10,
+    )
 
     elements = [
         Paragraph("АКТ ВВОДА ПРОГРАММНОГО ОБЕСПЕЧЕНИЯ В ЭКСПЛУАТАЦИЮ", title_style),
@@ -223,36 +391,56 @@ def generate_commissioning_pdf() -> bytes:
         Spacer(1, 12),
     ]
 
-    table_data = [["№", "Рабочая станция", "Программный продукт", "Лицензионный ключ", "Статус Compliance"]]
-    installations = Installation.objects.select_related("workstation", "software_product", "license").filter(is_active=True)
+    table_data = [
+        [
+            Paragraph("№", header_cell_style),
+            Paragraph("Рабочая станция", header_cell_style),
+            Paragraph("Программный продукт", header_cell_style),
+            Paragraph("Лицензионный ключ", header_cell_style),
+            Paragraph("Статус Compliance", header_cell_style),
+        ]
+    ]
+
+    licenses = License.objects.annotate(
+        active_seats_count=Count("installations", filter=Q(installations__is_active=True))
+    )
+    lic_map = {lic.pk: lic for lic in licenses}
+
+    installations = Installation.objects.select_related(
+        "workstation", "software_product", "license"
+    ).filter(is_active=True)
 
     for idx, inst in enumerate(installations, start=1):
+        if inst.license_id and inst.license_id in lic_map:
+            inst.license = lic_map[inst.license_id]
+
         table_data.append(
             [
-                str(idx),
-                inst.workstation.hostname,
-                str(inst.software_product),
-                inst.license.license_key if inst.license else "НЕ НАЗНАЧЕНА",
-                "Соответствует" if inst.is_compliant else "НАРУШЕНИЕ",
+                Paragraph(str(idx), cell_style),
+                Paragraph(inst.workstation.hostname, cell_style),
+                Paragraph(str(inst.software_product), cell_style),
+                Paragraph(inst.license.license_key if inst.license else "НЕ НАЗНАЧЕНА", cell_style),
+                Paragraph("Соответствует" if inst.is_compliant else "НАРУШЕНИЕ", cell_style),
             ]
         )
 
-    pdf_table = Table(table_data, colWidths=[28, 95, 165, 135, 95])
+    pdf_table = Table(table_data, colWidths=[28, 95, 165, 135, 95], repeatRows=1)
     pdf_table.setStyle(
         TableStyle(
             [
-                ("FONTNAME", (0, 0), (-1, -1), font_name),
-                ("FONTSIZE", (0, 0), (-1, -1), 8),
                 ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F4E78")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
                 ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
             ]
         )
     )
     elements.append(pdf_table)
     elements.append(Spacer(1, 20))
-    elements.append(Paragraph("Ответственный инженер SAM: _______________________ / Волков А.И. /", normal_style))
+    elements.append(Paragraph(f"Ответственный специалист SAM: _______________________ / {signatory_name} /", normal_style))
 
     doc.build(elements)
     return buffer.getvalue()

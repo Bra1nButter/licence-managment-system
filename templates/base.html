@@ -15,19 +15,51 @@
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="mainNav">
+                {% if user.is_authenticated %}
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-                    <li class="nav-item"><a class="nav-link" href="{% url 'dashboard' %}">Дашборд</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'license_list' %}">Лицензии и ЖЦ</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'installation_list' %}">Инсталляции (Compliance)</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'request_list' %}">Заявки на ПО</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'economics' %}">Экономический эффект (п. 3.6)</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'audit_log' %}">Аудит ЖЦ</a></li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active fw-semibold{% endif %}" href="{% url 'dashboard' %}">Дашборд</a>
+                    </li>
+                    {% if is_analytics_viewer %}
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'license_list' %}active fw-semibold{% endif %}" href="{% url 'license_list' %}">Лицензии и ЖЦ</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'installation_list' %}active fw-semibold{% endif %}" href="{% url 'installation_list' %}">Инсталляции (Compliance)</a>
+                    </li>
+                    {% endif %}
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'request_list' %}active fw-semibold{% endif %}" href="{% url 'request_list' %}">Заявки на ПО</a>
+                    </li>
+                    {% if is_analytics_viewer %}
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'economics' %}active fw-semibold{% endif %}" href="{% url 'economics' %}">Экономика (п. 3.6)</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'audit_log' %}active fw-semibold{% endif %}" href="{% url 'audit_log' %}">Аудит ЖЦ</a>
+                    </li>
+                    {% endif %}
                 </ul>
-                <div class="d-flex gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    {% if is_analytics_viewer %}
                     <a href="{% url 'export_xlsx' %}" class="btn btn-sm btn-success">Экспорт XLSX</a>
                     <a href="{% url 'export_pdf' %}" class="btn btn-sm btn-warning">Акт PDF</a>
+                    {% endif %}
+                    {% if is_admin %}
                     <a href="/admin/" class="btn btn-sm btn-outline-light">Админ-панель</a>
+                    {% endif %}
+                    <span class="navbar-text text-light small ms-1">
+                        {{ current_employee.full_name|default:user.username }}
+                        {% if current_role_display %}
+                        <span class="badge bg-info text-dark ms-1">{{ current_role_display }}</span>
+                        {% endif %}
+                    </span>
+                    <form method="post" action="{% url 'logout' %}" class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Выйти</button>
+                    </form>
                 </div>
+                {% endif %}
             </div>
         </div>
     </nav>

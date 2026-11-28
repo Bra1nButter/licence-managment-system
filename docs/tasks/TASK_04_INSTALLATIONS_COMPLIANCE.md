@@ -4,17 +4,10 @@
 - **Модуль:** `apps/licenses/`
 
 ## Цель задачи
-Реализовать учет фактических установок ПО (`Installation`), заявки сотрудников (`SoftwareRequest`), проверку лицензионных квот (`allocate_license_to_workstation`) и автоматический возврат неиспользуемых лицензий (`execute_reharvesting`).
+Реализовать учет фактических установок ПО (`Installation`), полный цикл обработки заявок сотрудников (`SoftwareRequest`), транзакционную проверку лицензионных квот (`allocate_license_to_workstation`) и автоматический возврат неиспользуемых лицензий (`execute_reharvesting`).
 
 ## Definition of Done (Критерии приемки)
-- [x] Реализованы модели `Installation` (со свойством `is_compliant`) и `SoftwareRequest`.
-- [x] В модель `License` добавлены расчетные свойства `used_seats`, `available_seats`, `is_overallocated`, `utilization_percent`.
-- [x] Реализованы сервисы `allocate_license_to_workstation`, `find_reharvesting_candidates`, `execute_reharvesting`, `fulfill_software_request`.
-- [x] Написаны unit-тесты контроля квот и рехарвестинга в `apps/licenses/tests.py`.
-
-<details>
-<summary><b>📄 Отчет о выполнении (Implementation Log)</b></summary>
-
-- Реализована строгая проверка квот: при `available_seats <= 0` выдача лицензии блокируется.
-- Сервис `execute_reharvesting` находит активные установки на списанных ПК (`DECOMMISSIONED`) и у уволенных сотрудников (`DISMISSED`), деактивирует их и возвращает освободившиеся лицензии в этап `RESERVE`.
-</details>
+- [x] Реализованы модели `Installation` (со свойством `is_compliant`, проверяющим статус, срок действия и перерасход квоты) и `SoftwareRequest`.
+- [x] Реализованы сервисы `allocate_license_to_workstation` (с `select_for_update`), `deactivate_installation`, `find_reharvesting_candidates`, `execute_reharvesting`, `approve_software_request`, `reject_software_request`, `fulfill_software_request`.
+- [x] В веб-интерфейсе реализованы выдача лицензий, деактивация/привязка установок и обработка заявок.
+- [x] Написаны unit-тесты контроля квот, рехарвестинга и workflow заявок в `apps/licenses/tests.py`.

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Вход в АИС «SoftCycle»{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-4">
+    <div class="col-md-5">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-dark text-white fw-bold py-3">
+                Авторизация в АИС «SoftCycle»
+            </div>
+            <div class="card-body p-4">
+                {% if form.errors %}
+                <div class="alert alert-danger">
+                    Неверное имя пользователя или пароль, либо учетная запись отключена.
+                </div>
+                {% endif %}
+                <form method="post" action="{% url 'login' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ next }}">
+                    <div class="mb-3">
+                        <label for="id_username" class="form-label fw-semibold">Логин</label>
+                        <input type="text" name="username" id="id_username" class="form-control" required autofocus>
+                    </div>
+                    <div class="mb-3">
+                        <label for="id_password" class="form-label fw-semibold">Пароль</label>
+                        <input type="password" name="password" id="id_password" class="form-control" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Войти в систему</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mt-3">
+            <div class="card-header bg-white fw-semibold small">Демонстрационные учетные записи RBAC (<code>seed_demo_data</code>)</div>
+            <div class="card-body p-2">
+                <table class="table table-sm mb-0 small">
+                    <thead>
+                        <tr><th>Логин</th><th>Пароль</th><th>Роль</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><code>admin</code></td><td><code>admin123</code></td><td>Администратор ИС</td></tr>
+                        <tr><td><code>sam_engineer</code></td><td><code>softcycle123</code></td><td>Инженер по учету ПО</td></tr>
+                        <tr><td><code>finance_director</code></td><td><code>softcycle123</code></td><td>Финансовый аналитик</td></tr>
+                        <tr><td><code>employee_cad</code></td><td><code>softcycle123</code></td><td>Сотрудник</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

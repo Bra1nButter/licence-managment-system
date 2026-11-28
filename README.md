@@ -21,18 +21,19 @@
 licence-managment-system/
 ├── config/                 # Настройки проекта Django (settings, urls, wsgi)
 ├── apps/
-│   ├── core/               # Подразделения, сотрудники, RBAC-роли, журнал аудита ЖЦ
+│   ├── core/               # Подразделения, сотрудники, RBAC-роли и декораторы, журнал аудита ЖЦ
 │   ├── catalog/            # Справочники вендоров, категорий, реестр ПО и рабочие станции
-│   ├── licenses/           # Договоры, лицензии, конечный автомат ЖЦ (FSM), инсталляции, заявки
-│   └── reports/            # Дашборд, генерация Excel/PDF, расчет экономического эффекта
-├── docs/                   # Полная документация проекта и ТЗ для курсовой и ИИ-агентов
+│   ├── licenses/           # Договоры, лицензии, FSM ЖЦ, инсталляции, заявки, API и check_license_expirations
+│   └── reports/            # Дашборд, генерация Excel/PDF, расчет экономического эффекта п. 3.6
+├── docs/                   # Проектная документация и ТЗ по ГОСТ 34.602-89 / ГОСТ 34.201-89
 │   ├── 00_INDEX_AND_AGENT_GUIDE.md
 │   ├── 01_SYSTEM_ARCHITECTURE.md
 │   ├── 02_DATABASE_SCHEMA_AND_ENTITIES.md
 │   ├── 03_TECHNICAL_SPECIFICATION_GOST.md
 │   ├── 04_COURSEWORK_MAPPING.md
-│   └── tasks/              # Пошаговые задачи для ИИ-агентов разработчиков (TASK_01 .. TASK_06)
-├── templates/              # Базовые HTML-шаблоны
+│   └── tasks/              # Атомарные спецификации модулей (TASK_01 .. TASK_06)
+├── scripts/                # Автономный CLI-агент инвентаризации ПК (inventory_agent.py)
+├── templates/              # HTML-шаблоны интерфейса, аутентификации и 403
 ├── Dockerfile
 ├── docker-compose.yml
 ├── entrypoint.sh
@@ -44,24 +45,39 @@ licence-managment-system/
 
 ## Быстрый старт (Docker)
 
-1. Соберите и запустите контейнеры PostgreSQL и Django:
+1. Создайте `.env` из примера (при необходимости):
+   ~~~bash
+   cp .env.example .env
+   ~~~
+2. Соберите и запустите контейнеры PostgreSQL и Django:
    ~~~bash
    docker compose up --build -d
    ~~~
-2. Проверьте работоспособность сервиса:
-   - Веб-приложение: `http://localhost:8000/health/`
-   - Панель администратора: `http://localhost:8000/admin/`
-
-3. После выполнения задач ИИ-агентами (`TASK_01`–`TASK_06`) наполните БД демонстрационными данными:
+3. Наполните БД демонстрационными данными и учетными записями RBAC:
    ~~~bash
    docker compose exec web python manage.py seed_demo_data
    ~~~
+4. Откройте систему в браузере:
+   - Веб-интерфейс и вход: `http://localhost:8000/accounts/login/`
+   - Проверка здоровья: `http://localhost:8000/health/`
+   - Панель администратора: `http://localhost:8000/admin/`
 
----
+### Учетные записи RBAC (`seed_demo_data`)
+- `admin` / `admin123` — Администратор ИС (`ADMIN`)
+- `sam_engineer` / `softcycle123` — Инженер по учету ПО (`IT_ASSET_MANAGER`)
+- `finance_director` / `softcycle123` — Руководитель / Финансовый аналитик (`FINANCE_MANAGER`)
+- `employee_cad` / `softcycle123` — Сотрудник (`EMPLOYEE`)
 
-## Работа с ИИ-агентами разработчиками
-
-Вся проектная документация и декомпозированные задачи находятся в директории `docs/`.
-Для пошаговой разработки направьте вашего ИИ-агента (Cursor / Claude Code / Windsurf / Copilot) в файл:
-- **`docs/00_INDEX_AND_AGENT_GUIDE.md`** — точка входа и правила разработки.
-- **`docs/tasks/TASK_01_CORE_AND_AUTH.md` ... `TASK_06_INVENTORY_AGENT_API.md`** — атомарные ТЗ с критериями приемки (DoD).
+### Полезные команды
+- Запуск регламентного контроля сроков лицензий:
+  ~~~bash
+  python manage.py check_license_expirations
+  ~~~
+- Запуск автотестов (локально на SQLite):
+  ~~~bash
+  USE_SQLITE=1 python manage.py test
+  ~~~
+- Имитация агента инвентаризации:
+  ~~~bash
+  python scripts/inventory_agent.py --simulate --url http://localhost:8000/api/v1/inventory/report/
+  ~~~

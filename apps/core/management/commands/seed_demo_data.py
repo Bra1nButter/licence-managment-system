@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from apps.catalog.models import (
@@ -16,28 +17,103 @@ from apps.licenses.services import allocate_license_to_workstation, transition_l
 
 
 class Command(BaseCommand):
-    help = "Заполняет БД демонстрационными данными для АИС 'SoftCycle'"
+    help = "Заполняет БД демонстрационными данными и учетными записями RBAC для АИС 'SoftCycle'"
+
+    def _ensure_rbac_groups(self):
+        groups = {}
+        for role_code, _ in Employee.Role.choices:
+            group, _ = Group.objects.get_or_create(name=role_code)
+            groups[role_code] = group
+        return groups
+
+    def _ensure_user_for_employee(
+        self,
+        *,
+        username: str,
+        password: str,
+        email: str,
+        employee: Employee,
+        groups: dict,
+        is_superuser: bool = False,
+    ):
+        User = get_user_model()
+        user = User.objects.filter(username=username).first()
+        if user is None:
+            if is_superuser:
+                user = User.objects.create_superuser(username=username, email=email, password=password)
+            else:
+                user = User.objects.create_user(username=username, email=email, password=password)
+        if employee.user_id != user.id:
+            employee.user = user
+            employee.save(update_fields=["user"])
+        target_group = groups.get(employee.role)
+        if target_group:
+            user.groups.add(target_group)
+        return user
 
     @transaction.atomic
     def handle(self, *args, **options):
         User = get_user_model()
-        if not User.objects.filter(username="admin").exists():
-            User.objects.create_superuser("admin", "admin@softcycle.ru", "admin123")
-            self.stdout.write(self.style.SUCCESS("Создан суперпользователь: admin / admin123"))
+        groups = self._ensure_rbac_groups()
 
-        if License.objects.exists():
-            self.stdout.write(self.style.WARNING("Демонстрационные данные уже присутствуют в БД."))
-            return
+        if not User.objects.filter(username="admin").exists():
+            admin_user = User.objects.create_superuser("admin", "admin@softcycle.ru", "admin123")
+            self.stdout.write(self.style.SUCCESS("Создан суперпользователь: admin / admin123"))
+        else:
+            admin_user = User.objects.get(username="admin")
+        admin_user.groups.add(groups[Employee.Role.ADMIN])
 
         today = date.today()
+
+        if License.objects.exists():
+            dept_it = Department.objects.filter(code="IT-01").first()
+            if dept_it and not Employee.objects.filter(personnel_number="ТАБ-000").exists():
+                Employee.objects.create(
+                    user=admin_user,
+                    personnel_number="ТАБ-000",
+                    full_name="Соколов Игорь Владимирович",
+                    email="admin@softcycle.ru",
+                    position="Руководитель ИТ-департамента / Администратор ИС",
+                    department=dept_it,
+                    role=Employee.Role.ADMIN,
+                    status=Employee.Status.ACTIVE,
+                    hired_at=today - timedelta(days=1500),
+                )
+            for personnel_no, username in (
+                ("ТАБ-001", "sam_engineer"),
+                ("ТАБ-002", "finance_director"),
+                ("ТАБ-003", "employee_cad"),
+            ):
+                emp = Employee.objects.filter(personnel_number=personnel_no).first()
+                if emp:
+                    self._ensure_user_for_employee(
+                        username=username,
+                        password=os_demo_password(),
+                        email=emp.email,
+                        employee=emp,
+                        groups=groups,
+                    )
+            self.stdout.write(self.style.WARNING("Демонстрационные данные уже присутствуют в БД (RBAC-привязки проверены)."))
+            return
 
         # 1. Подразделения
         dept_it = Department.objects.create(code="IT-01", name="Департамент информационных технологий", manager_name="Соколов И.В.")
         dept_buh = Department.objects.create(code="FIN-02", name="Финансово-экономическое управление", manager_name="Морозова Е.А.")
         dept_eng = Department.objects.create(code="ENG-03", name="Проектно-конструкторский отдел", manager_name="Громов Д.С.")
-        dept_sec = Department.objects.create(code="SEC-04", name="Отдел информационной безопасности", manager_name="Белов А.Н.")
+        Department.objects.create(code="SEC-04", name="Отдел информационной безопасности", manager_name="Белов А.Н.")
 
-        # 2. Сотрудники
+        # 2. Сотрудники и учетные записи RBAC
+        Employee.objects.create(
+            user=admin_user,
+            personnel_number="ТАБ-000",
+            full_name="Соколов Игорь Владимирович",
+            email="admin@softcycle.ru",
+            position="Руководитель ИТ-департамента / Администратор ИС",
+            department=dept_it,
+            role=Employee.Role.ADMIN,
+            status=Employee.Status.ACTIVE,
+            hired_at=today - timedelta(days=1500),
+        )
         emp_sam = Employee.objects.create(
             personnel_number="ТАБ-001",
             full_name="Волков Артем Игоревич",
@@ -78,6 +154,28 @@ class Command(BaseCommand):
             status=Employee.Status.DISMISSED,
             hired_at=today - timedelta(days=600),
             dismissed_at=today - timedelta(days=15),
+        )
+
+        self._ensure_user_for_employee(
+            username="sam_engineer",
+            password=os_demo_password(),
+            email=emp_sam.email,
+            employee=emp_sam,
+            groups=groups,
+        )
+        self._ensure_user_for_employee(
+            username="finance_director",
+            password=os_demo_password(),
+            email=emp_fin.email,
+            employee=emp_fin,
+            groups=groups,
+        )
+        self._ensure_user_for_employee(
+            username="employee_cad",
+            password=os_demo_password(),
+            email=emp_cad.email,
+            employee=emp_cad,
+            groups=groups,
         )
 
         # 3. Справочники каталога
@@ -302,7 +400,11 @@ class Command(BaseCommand):
             notes="Устаревший пул, подлежит импортозамещению на Astra Linux.",
         )
 
-        # 8. Выдача лицензий и инсталляции (включая кандидатов на рехарвестинг и нарушения Compliance)
+        # 8. Выдача лицензий и инсталляции (включая кандидатов на рехарвестинг)
+        # Для демонстрации списания ПК фиксируем историческую установку на ws_decomm до списания
+        ws_decomm.status = Workstation.Status.ACTIVE
+        ws_decomm.save(update_fields=["status"])
+
         for ws in (ws_it, ws_fin, ws_dismissed, ws_decomm):
             allocate_license_to_workstation(lic_astra, ws, actor=emp_sam)
 
@@ -314,6 +416,9 @@ class Command(BaseCommand):
 
         allocate_license_to_workstation(lic_pgpro, ws_decomm, actor=emp_sam)
         allocate_license_to_workstation(lic_kompas, ws_eng, actor=emp_sam)
+
+        ws_decomm.status = Workstation.Status.DECOMMISSIONED
+        ws_decomm.save(update_fields=["status"])
 
         # Перевод истекающих подписок в этап EXPIRING
         transition_license_stage(
@@ -358,4 +463,8 @@ class Command(BaseCommand):
             reviewed_by=emp_sam,
         )
 
-        self.stdout.write(self.style.SUCCESS("Демонстрационные данные АИС 'SoftCycle' успешно загружены!"))
+        self.stdout.write(self.style.SUCCESS("Демонстрационные данные и RBAC-аккаунты АИС 'SoftCycle' успешно загружены!"))
+
+
+def os_demo_password() -> str:
+    return "softcycle123"

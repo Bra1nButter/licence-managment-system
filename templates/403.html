@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card border-0 shadow-sm my-5 mx-auto" style="max-width: 640px;">
+    <div class="card-body p-4 text-center">
+        <h2 class="text-danger fw-bold mb-3">Доступ ограничен (HTTP 403)</h2>
+        <p class="text-muted mb-3">
+            Ваша текущая роль (<strong>{{ current_role_label }}</strong>) не позволяет выполнить данную операцию или открыть этот раздел.
+        </p>
+        {% if required_roles %}
+        <p class="small text-secondary mb-4">
+            Требуемая роль: {{ required_roles|join:", " }}
+        </p>
+        {% endif %}
+        <a href="{% url 'dashboard' %}" class="btn btn-primary">Вернуться на главную</a>
+    </div>
+</div>
+{% endblock %}

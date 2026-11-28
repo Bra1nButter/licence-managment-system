@@ -9,11 +9,17 @@
                     {% csrf_token %}
                     <div class="mb-3">
                         <label class="form-label">Заявитель</label>
+                        {% if is_regular_employee %}
+                            <input type="text" class="form-control" value="{{ current_employee.full_name|default:'Профиль не привязан' }}" readonly>
+                        {% else %}
                         <select name="requester_id" class="form-select" required>
                             {% for emp in employees %}
-                                <option value="{{ emp.pk }}">{{ emp.full_name }} ({{ emp.department.code }})</option>
+                                <option value="{{ emp.pk }}" {% if current_employee and emp.pk == current_employee.pk %}selected{% endif %}>
+                                    {{ emp.full_name }} ({{ emp.department.code }})
+                                </option>
                             {% endfor %}
                         </select>
+                        {% endif %}
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Рабочая станция</label>
@@ -51,7 +57,18 @@
 
     <div class="col-md-8">
         <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white fw-bold">Реестр заявок на предоставление и продление ПО</div>
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <span class="fw-bold">Реестр заявок на предоставление и продление ПО</span>
+                <form method="get" class="d-flex gap-2">
+                    <select name="status" class="form-select form-select-sm">
+                        <option value="">Все статусы</option>
+                        {% for code, label in request_statuses %}
+                            <option value="{{ code }}" {% if current_status == code %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-outline-dark">Фильтр</button>
+                </form>
+            </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
@@ -62,6 +79,9 @@
                             <th>Тип</th>
                             <th>Обоснование</th>
                             <th>Статус</th>
+                            {% if is_request_reviewer %}
+                            <th>Обработка (Workflow)</th>
+                            {% endif %}
                         </tr>
                     </thead>
                     <tbody>
@@ -75,8 +95,64 @@
                             <td>{{ req.software_product }}</td>
                             <td>{{ req.get_request_type_display }}</td>
                             <td><small>{{ req.justification }}</small></td>
-                            <td><span class="badge bg-primary">{{ req.get_status_display }}</span></td>
+                            <td>
+                                {% if req.status == 'FULFILLED' %}
+                                    <span class="badge bg-success">{{ req.get_status_display }}</span>
+                                    {% if req.allocated_license %}
+                                    <div><small><code>{{ req.allocated_license.license_key }}</code></small></div>
+                                    {% endif %}
+                                {% elif req.status == 'REJECTED' %}
+                                    <span class="badge bg-danger">{{ req.get_status_display }}</span>
+                                {% elif req.status == 'APPROVED' %}
+                                    <span class="badge bg-info text-dark">{{ req.get_status_display }}</span>
+                                {% else %}
+                                    <span class="badge bg-primary">{{ req.get_status_display }}</span>
+                                {% endif %}
+                                {% if req.reviewed_by %}
+                                    <div><small class="text-muted">{{ req.reviewed_by.full_name }}</small></div>
+                                {% endif %}
+                            </td>
+                            {% if is_request_reviewer %}
+                            <td>
+                                {% if req.status == 'NEW' or req.status == 'APPROVED' %}
+                                <div class="d-flex flex-column gap-1">
+                                    {% if req.status == 'NEW' %}
+                                    <form method="post" action="{% url 'request_action' req.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="approve">
+                                        <button type="submit" class="btn btn-sm btn-outline-info text-dark w-100">Согласовать</button>
+                                    </form>
+                                    {% endif %}
+                                    {% if is_sam_manager %}
+                                        {% if req.eligible_licenses %}
+                                        <form method="post" action="{% url 'request_action' req.pk %}" class="d-flex gap-1">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="fulfill">
+                                            <select name="license_id" class="form-select form-select-sm" required>
+                                                {% for lic in req.eligible_licenses %}
+                                                <option value="{{ lic.pk }}">{{ lic.license_key }} ({{ lic.available_seats }} св.)</option>
+                                                {% endfor %}
+                                            </select>
+                                            <button type="submit" class="btn btn-sm btn-success">Выдать</button>
+                                        </form>
+                                        {% else %}
+                                        <span class="text-danger small">Нет свободных квот</span>
+                                        {% endif %}
+                                    {% endif %}
+                                    <form method="post" action="{% url 'request_action' req.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="reject">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger w-100">Отклонить</button>
+                                    </form>
+                                </div>
+                                {% else %}
+                                <span class="text-muted small">Закрыта</span>
+                                {% endif %}
+                            </td>
+                            {% endif %}
                         </tr>
+                        {% empty %}
+                        <tr><td colspan="{% if is_request_reviewer %}7{% else %}6{% endif %}" class="text-center text-muted py-4">Заявки отсутствуют</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

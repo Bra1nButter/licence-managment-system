@@ -1,7 +1,7 @@
 # 🗄️ Информационное обеспечение и схема БД (п. 3.3 методических указаний)
 
 > [!IMPORTANT]
-> В соответствии с п. 3.3 методических указаний все сущности базы данных АИС «SoftCycle» разделены на **материальные** и **информационные**, а информационные сущности классифицированы на **справочную**, **условно-постоянную** и **оперативную** информацию.
+> В соответствии с п. 3.3 методических указаний все 12 доменных сущностей базы данных АИС «SoftCycle» разделены на **материальные** (2 сущности) и **информационные** (10 сущностей), а информационные сущности классифицированы на **справочную**, **условно-постоянную** и **оперативную** информацию. Дополнительно используются стандартные таблицы аутентификации Django (`auth_user`, `auth_group`).
 
 ---
 
@@ -41,11 +41,13 @@ flowchart LR
 
 ```mermaid
 erDiagram
+    AUTH_USER ||--o| EMPLOYEE : "учетная_запись"
     DEPARTMENT ||--o{ EMPLOYEE : "включает"
     DEPARTMENT ||--o{ WORKSTATION : "эксплуатирует"
     EMPLOYEE ||--o{ WORKSTATION : "ответственный"
     EMPLOYEE ||--o{ LICENSE : "курирует"
     EMPLOYEE ||--o{ SOFTWARE_REQUEST : "подает"
+    EMPLOYEE ||--o{ SOFTWARE_REQUEST : "рассматривает"
     EMPLOYEE ||--o{ LIFECYCLE_LOG : "выполняет"
 
     VENDOR ||--o{ SOFTWARE_PRODUCT : "разрабатывает"
@@ -62,6 +64,13 @@ erDiagram
     LICENSE ||--o{ INSTALLATION : "обеспечивает_квоту"
     LICENSE ||--o{ SOFTWARE_REQUEST : "выделена_по_заявке"
 
+    AUTH_USER {
+        int id PK
+        varchar username UK "Логин"
+        boolean is_superuser "Суперпользователь"
+        boolean is_active "Активен"
+    }
+
     DEPARTMENT {
         bigint id PK
         varchar code UK "Код отдела"
@@ -71,6 +80,7 @@ erDiagram
 
     EMPLOYEE {
         bigint id PK
+        int user_id FK "NULL или auth_user"
         varchar personnel_number UK "Табельный номер"
         varchar full_name "ФИО"
         varchar email "Email"
@@ -78,6 +88,8 @@ erDiagram
         bigint department_id FK
         varchar role "ADMIN | IT_ASSET_MANAGER | FINANCE_MANAGER | EMPLOYEE"
         varchar status "ACTIVE | DISMISSED"
+        date hired_at "Дата приема"
+        date dismissed_at "Дата увольнения"
     }
 
     WORKSTATION {
@@ -98,6 +110,7 @@ erDiagram
         varchar name UK "Правообладатель"
         varchar country "Страна"
         varchar website "Сайт"
+        varchar support_email "Email поддержки"
     }
 
     SOFTWARE_CATEGORY {
@@ -146,6 +159,7 @@ erDiagram
         date expiration_date "Дата окончания"
         varchar lifecycle_stage "PLANNED..RETIRED"
         bigint responsible_id FK
+        text notes "Примечания"
     }
 
     INSTALLATION {
@@ -168,12 +182,13 @@ erDiagram
         text justification "Обоснование"
         varchar status "NEW | APPROVED | FULFILLED | REJECTED"
         bigint allocated_license_id FK
+        bigint reviewed_by_id FK
         datetime created_at "Дата подачи"
     }
 
     LIFECYCLE_LOG {
         bigint id PK
-        varchar entity_type "License | Installation"
+        varchar entity_type "License | Installation | SoftwareRequest"
         bigint entity_id "ID объекта"
         varchar entity_repr "Описание объекта"
         varchar previous_state "Старый этап"
@@ -190,15 +205,15 @@ erDiagram
 
 | Вид сущности | Категория информации | Таблица БД | Назначение и ключевые атрибуты |
 |---|---|---|---|
-| **Материальная** | Условно-постоянная | `core_employee` | Сотрудники предприятия (`personnel_number`, `full_name`, `department`, `role`, `status`) |
+| **Материальная** | Условно-постоянная | `core_employee` | Сотрудники предприятия (`personnel_number`, `full_name`, `department`, `role`, `status`, `user`) |
 | **Материальная** | Условно-постоянная | `catalog_workstation` | Парк ПК и серверов (`inventory_number`, `hostname`, `ip_address`, `os_name`, `status`) |
 | **Информационная** | Справочная | `core_department` | Подразделения организации (`code`, `name`, `manager_name`) |
-| **Информационная** | Справочная | `catalog_vendor` | Правообладатели ПО (`name`, `country`, `website`) |
+| **Информационная** | Справочная | `catalog_vendor` | Правообладатели ПО (`name`, `country`, `website`, `support_email`) |
 | **Информационная** | Справочная | `catalog_softwarecategory` | Классификатор категорий ПО (`code`, `name`) |
 | **Информационная** | Справочная | `catalog_licensetype` | Модели лицензирования (`code`, `name`, `is_expirable`) |
 | **Информационная** | Условно-постоянная | `catalog_softwareproduct` | Номенклатура ПО (`name`, `version`, `vendor`, `is_domestic_registry`, `registry_number`) |
 | **Информационная** | Условно-постоянная | `licenses_contract` | Договоры поставки лицензий (`contract_number`, `signed_date`, `supplier_name`, `total_amount`) |
 | **Информационная** | Оперативная | `licenses_license` | Пулы лицензий и этапы их ЖЦ (`license_key`, `total_seats`, `expiration_date`, `lifecycle_stage`) |
 | **Информационная** | Оперативная | `licenses_installation` | Фактические установки ПО на ПК (`workstation`, `software_product`, `license`, `is_active`) |
-| **Информационная** | Оперативная | `licenses_softwarerequest` | Заявки сотрудников на ПО (`requester`, `software_product`, `request_type`, `status`) |
-| **Информационная** | Оперативная | `core_lifecyclelog` | Неизменяемый журнал аудита ЖЦ (`entity_type`, `previous_state`, `new_state`, `created_at`) |
+| **Информационная** | Оперативная | `licenses_softwarerequest` | Заявки сотрудников на ПО (`requester`, `software_product`, `request_type`, `status`, `reviewed_by`) |
+| **Информационная** | Оперативная | `core_lifecyclelog` | Неизменяемый журнал аудита ЖЦ (`entity_type`, `previous_state`, `new_state`, `actor`, `created_at`) |

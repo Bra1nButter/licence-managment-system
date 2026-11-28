@@ -5,12 +5,14 @@
         <h2 class="fw-bold mb-0">Аналитическая панель управления программными активами</h2>
         <p class="text-muted mb-0">Мониторинг лицензионных квот, сроков действия и этапов жизненного цикла ПО</p>
     </div>
+    {% if is_sam_manager %}
     <form method="post" action="{% url 'trigger_reharvest' %}">
         {% csrf_token %}
         <button type="submit" class="btn btn-primary">
             Выполнить рехарвестинг лицензий ({{ reharvest_count }})
         </button>
     </form>
+    {% endif %}
 </div>
 
 <div class="row g-3 mb-4">
@@ -63,7 +65,7 @@
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
                 <div class="text-muted small">Бюджет продления</div>
-                <div class="fs-5 fw-bold">{{ renewal_budget }} ₽</div>
+                <div class="fs-5 fw-bold">{{ renewal_budget|floatformat:0 }} ₽</div>
                 <div class="small text-secondary">Годовой прогноз</div>
             </div>
         </div>
