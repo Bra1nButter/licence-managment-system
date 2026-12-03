@@ -56,12 +56,3 @@ licence-managment-system/
    ~~~bash
    docker compose exec web python manage.py seed_demo_data
    ~~~
-
----
-
-## Работа с ИИ-агентами разработчиками
-
-Вся проектная документация и декомпозированные задачи находятся в директории `docs/`.
-Для пошаговой разработки направьте вашего ИИ-агента (Cursor / Claude Code / Windsurf / Copilot) в файл:
-- **`docs/00_INDEX_AND_AGENT_GUIDE.md`** — точка входа и правила разработки.
-- **`docs/tasks/TASK_01_CORE_AND_AUTH.md` ... `TASK_06_INVENTORY_AGENT_API.md`** — атомарные ТЗ с критериями приемки (DoD).
